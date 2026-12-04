@@ -10,7 +10,7 @@ echo '
    ███    ██    ██ ██     ██   ███     ██    ██ ██  ██ ██     ██   ██ ██    ██ ██      ██  ██  ██      ██   ██
   ███████  ██████  ██      ██████       ██████  ██   ████     ██████   ██████   ██████ ██   ██ ███████ ██   ██
 Portable, Server independent, Docker-based code to get the zorg Websites and Services up, running, and hosted.
-Copyright (C) 2024-2025  zorg Verein <https://github.com/zorgch>
+Copyright (C) 2024-2026  zorg Verein <https://github.com/zorgch>
 
   This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -31,30 +31,46 @@ under certain conditions; see the LICENSE.'
 
 
 ########## Install libraries & extensions ##########
+# Debian 11 Bullseye is EOL.
 # FIX for deprecated Debian image | E: Failed to fetch http://deb.debian.org/debian-security/pool/updates/main/ 404 Not Found
 # Replace the main mirror and the security mirror with the archive mirror
-sed -i 's/deb.debian.org/archive.debian.org/g' /etc/apt/sources.list
-sed -i 's/security.debian.org/archive.debian.org/g' /etc/apt/sources.list
-# Remove the security-specific lines (they cause 404s on archive)
+# Keep the regular archive repositories and use a fixed security snapshot:
+# security.debian.org no longer reliably serves the historical Bullseye packages.
+sed -i 's|deb.debian.org|archive.debian.org|g' /etc/apt/sources.list
+sed -i 's|security.debian.org|archive.debian.org|g' /etc/apt/sources.list
 sed -i '/security/d' /etc/apt/sources.list
 
+# Restore the final available Bullseye security snapshot.
+echo "deb [check-valid-until=no] https://snapshot.debian.org/archive/debian-security/20260903T220410Z/ bullseye-security main" \
+    >> /etc/apt/sources.list
 
-# Note: some are required due to dependencies = always installed!
-#apt-get update -o Acquire::Check-Valid-Until=false -qq && apt-get install -y -qq \
-#    cron git msmtp msmtp-mta apache2-dev libmaxminddb0 libmaxminddb-dev libzip-dev \
-#    ${INSTALL_APT_GET:-} \
-#    --no-install-recommends \
-#    && rm -rf /var/lib/apt/lists/*
+# Refresh package metadata.
 apt-get update -o Acquire::Check-Valid-Until=false -qq
-apt-get install -y -qq git
-apt-get remove libssl1.1 || dpkg -r --force-depends libssl1.1
+
+# Install essential runtime packages independently.
+# This ensures mail delivery does not depend on development packages.
+apt-get install -y -qq --no-install-recommends \
+    cron \
+    git \
+    msmtp \
+    msmtp-mta
+
+# Preserve the existing OpenSSL compatibility handling.
+apt-get remove -y libssl1.1 || dpkg -r --force-depends libssl1.1
 apt-get install -y -qq libssl1.1 libssl-dev
-apt-get update -o Acquire::Check-Valid-Until=false -qq \
-    && apt-get install -y -qq \
-    cron msmtp msmtp-mta apache2-dev libmaxminddb0 libmaxminddb-dev libzip-dev \
-    ${INSTALL_APT_GET:-} \
-    --no-install-recommends \
-    && rm -rf /var/lib/apt/lists/*
+
+# Install development dependencies separately.
+apt-get update -o Acquire::Check-Valid-Until=false -qq
+
+apt-get install -y -qq --no-install-recommends \
+    apache2-dev \
+    libmaxminddb0 \
+    libmaxminddb-dev \
+    libzip-dev \
+    ${INSTALL_APT_GET:-}
+
+# Clean package metadata.
+rm -rf /var/lib/apt/lists/*
 
 # PHP extensions: configure and install (faster)
 # * required = always installed!
